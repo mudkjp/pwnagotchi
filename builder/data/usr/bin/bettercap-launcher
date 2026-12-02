@@ -18,11 +18,30 @@ if ! check_brcm; then
   sleep 10
 fi
 
-# start mon0
-start_monitor_interface
+# start mon0, reloading the driver or rebooting if the interface is wedged
+if ! start_monitor_interface; then
+  echo "Could not create mon0, reloading the wifi driver ..."
+  if ! reload_brcm; then
+    echo "Could not reload the wifi driver, rebooting."
+    reboot
+  fi
+  sleep 5
+  if ! start_monitor_interface; then
+    echo "Could not create mon0 after reloading the driver, rebooting."
+    reboot
+  fi
+fi
+
+run_bettercap() {
+  if [ -f /usr/local/lib/libpcap-rfmon-shim.so ]; then
+    LD_PRELOAD=/usr/local/lib/libpcap-rfmon-shim.so /usr/bin/bettercap "$@"
+  else
+    /usr/bin/bettercap "$@"
+  fi
+}
 
 if is_auto_mode_no_delete; then
-  /usr/bin/bettercap -no-colors -caplet pwnagotchi-auto -iface mon0
+  run_bettercap -no-colors -caplet pwnagotchi-auto -iface mon0
 else
-  /usr/bin/bettercap -no-colors -caplet pwnagotchi-manual -iface mon0
+  run_bettercap -no-colors -caplet pwnagotchi-manual -iface mon0
 fi

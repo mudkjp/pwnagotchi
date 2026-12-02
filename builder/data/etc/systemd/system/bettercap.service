@@ -1,7 +1,8 @@
 [Unit]
 Description=bettercap api.rest service.
 Documentation=https://bettercap.org
-Wants=network.target
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Type=simple

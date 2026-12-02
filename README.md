@@ -23,6 +23,66 @@ More specifically, Pwnagotchi is using an [LSTM with MLP feature extractor](http
 
 Multiple units within close physical proximity can "talk" to each other, advertising their presence to each other by broadcasting custom information elements using a parasite protocol I've built on top of the existing dot11 standard. Over time, two or more units trained together will learn to cooperate upon detecting each other's presence by dividing the available channels among them for optimal pwnage.
 
+
+## Raspberry Pi Zero 2 W (64-bit)
+
+This fork targets **64-bit Raspberry Pi OS Lite** (Trixie or newer) on the
+Raspberry Pi Zero 2 W. The old TensorFlow 1.x/stable-baselines stack is replaced
+with PyTorch, so the AI runs on modern Python versions and aarch64. The model is
+still an A2C LSTM and is saved in PyTorch format at `/root/brain.nn`. Old
+TensorFlow `brain.nn` files are not compatible; a new brain is started
+automatically.
+
+Quick install from a checkout on the Pi:
+
+```sh
+sudo bash scripts/install_pi_zero_2w.sh
+sudo reboot
+```
+
+The installer sets up:
+
+- an aarch64 bettercap build and the aarch64 pwngrid binary
+- the Nexmon-patched `brcmfmac` driver and firmware
+- the Python project with `uv` and a managed Python 3.14 environment
+- the systemd services and a headless, passive configuration
+
+The installer builds bettercap v2.42.0 from source because older aarch64
+releases cannot parse current `iw` output and spin at 100% CPU. Expect the
+bettercap build to take 10-20 minutes on the Zero 2W. The first PyTorch AI load
+can take about 90 seconds; later starts are faster.
+
+The generated configuration disables deauthentication and association frames.
+Enable `personality.deauth` and `personality.associate` only on networks you own
+or have explicit permission to test.
+
+USB gadget networking can be enabled separately:
+
+```sh
+sudo bash scripts/setup_usb_gadget.sh
+```
+
+After a reboot the Pi is reachable at `10.0.0.2` over the USB data port. Give
+the host side of the USB Ethernet link `10.0.0.1/24`.
+
+While the USB data connection is up, pwnagotchi starts in manual mode so the
+Wi-Fi interface can be managed remotely. To force one autonomous session:
+
+```sh
+sudo touch /root/.pwnagotchi-auto
+sudo systemctl restart pwnagotchi
+```
+
+If Wi-Fi does not come back after enabling Nexmon, restore the stock driver and
+firmware with:
+
+```sh
+sudo scripts/restore_nexmon.sh
+```
+
+The old 32-bit image builder and its `requirements-legacy.txt` are kept for
+reference only. They are not used by the 64-bit install path.
+
 ## Documentation
 
 https://www.pwnagotchi.ai
