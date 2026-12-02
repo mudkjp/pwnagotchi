@@ -1,6 +1,6 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-rm -rf build dist pwnagotchi.egg-info &&
-  python3 setup.py sdist bdist_wheel &&
-  clear &&
-  twine upload dist/*
+rm -rf dist
+uv build
+uv publish

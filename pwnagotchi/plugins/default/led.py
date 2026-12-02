@@ -1,6 +1,7 @@
 from threading import Event
 import _thread
 import logging
+import os
 import time
 
 import pwnagotchi.plugins as plugins
@@ -22,6 +23,13 @@ class Led(plugins.Plugin):
     # called when the plugin is loaded
     def on_loaded(self):
         self._led_file = "/sys/class/leds/led%d/brightness" % self.options['led']
+        if not os.path.exists(self._led_file):
+            for candidate in ('ACT', 'led0'):
+                candidate_file = "/sys/class/leds/%s/brightness" % candidate
+                if os.path.exists(candidate_file):
+                    self._led_file = candidate_file
+                    break
+
         self._delay = int(self.options['delay'])
 
         logging.info("[led] plugin loaded for %s" % self._led_file)

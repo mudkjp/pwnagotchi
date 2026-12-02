@@ -1,3 +1,4 @@
+import base64
 import json
 import logging
 import requests
@@ -28,7 +29,10 @@ class Client(object):
         self.username = username
         self.password = password
         self.url = "%s://%s:%d/api" % (scheme, hostname, port)
-        self.websocket = "ws://%s:%s@%s:%d/api" % (username, password, hostname, port)
+        self.websocket = "ws://%s:%d/api" % (hostname, port)
+        self.websocket_auth = "Basic " + base64.b64encode(
+            ("%s:%s" % (username, password)).encode('utf-8')
+        ).decode('ascii')
         self.auth = HTTPBasicAuth(username, password)
 
     def session(self):
@@ -39,7 +43,11 @@ class Client(object):
         s = "%s/events" % self.websocket
         while True:
             try:
-                async with websockets.connect(s, ping_interval=60, ping_timeout=90) as ws:
+                async with websockets.connect(
+                        s,
+                        additional_headers={'Authorization': self.websocket_auth},
+                        ping_interval=60,
+                        ping_timeout=90) as ws:
                     async for msg in ws:
                         try:
                             await consumer(msg)

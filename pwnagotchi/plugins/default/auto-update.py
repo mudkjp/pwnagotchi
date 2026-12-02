@@ -125,7 +125,7 @@ def install(display, update):
         if not os.path.exists(source_path):
             source_path = "%s-%s" % (source_path, update['available'])
 
-        # setup.py is going to install data files for us
+        # pip is going to install data files for us
         os.system("cd %s && pip3 install ." % source_path)
 
     return True

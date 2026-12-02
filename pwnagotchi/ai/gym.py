@@ -1,6 +1,6 @@
+import copy
 import logging
-import gym
-from gym import spaces
+
 import numpy as np
 
 import pwnagotchi.ai.featurizer as featurizer
@@ -8,9 +8,30 @@ import pwnagotchi.ai.reward as reward
 from pwnagotchi.ai.parameter import Parameter
 
 
-class Environment(gym.Env):
+class Box(object):
+    def __init__(self, low=0, high=1, shape=None, dtype=np.float32):
+        self.low = low
+        self.high = high
+        self.shape = shape
+        self.dtype = dtype
+
+    def sample(self):
+        return np.random.uniform(self.low, self.high, self.shape).astype(self.dtype)
+
+
+class MultiDiscrete(object):
+    def __init__(self, nvec):
+        self.nvec = np.asarray(nvec, dtype=np.int64)
+        self.shape = self.nvec.shape
+        self.dtype = np.int64
+
+    def sample(self):
+        return np.asarray([np.random.randint(0, n) for n in self.nvec], dtype=self.dtype)
+
+
+class Environment(object):
     metadata = {'render.modes': ['human']}
-    params = [
+    base_params = [
         Parameter('min_rssi', min_value=-200, max_value=-50),
         Parameter('ap_ttl', min_value=30, max_value=600),
         Parameter('sta_ttl', min_value=60, max_value=300),
@@ -28,7 +49,6 @@ class Environment(gym.Env):
     ]
 
     def __init__(self, agent, epoch):
-        super(Environment, self).__init__()
         self._agent = agent
         self._epoch = epoch
         self._epoch_num = 0
@@ -39,10 +59,14 @@ class Environment(gym.Env):
         self._extended_spectrum = any(ch > 140 for ch in self._supported_channels)
         self._histogram_size, self._observation_shape = featurizer.describe(self._extended_spectrum)
 
-        Environment.params += [
+        self.params = copy.deepcopy(self.base_params)
+        self.params += [
             Parameter('_channel_%d' % ch, min_value=0, max_value=1, meta=ch + 1) for ch in
             range(self._histogram_size) if ch + 1 in self._supported_channels
         ]
+        self.trainable_params = [p for p in self.params if p.trainable]
+        self.action_sizes = [p.space_size() for p in self.trainable_params]
+        self.observation_size = int(np.prod(self._observation_shape))
 
         self.last = {
             'reward': 0.0,
@@ -53,31 +77,28 @@ class Environment(gym.Env):
             'state_v': None
         }
 
-        self.action_space = spaces.MultiDiscrete([p.space_size() for p in Environment.params if p.trainable])
-        self.observation_space = spaces.Box(low=0, high=1, shape=self._observation_shape, dtype=np.float32)
+        self.action_space = MultiDiscrete(self.action_sizes)
+        self.observation_space = Box(low=0, high=1, shape=self._observation_shape, dtype=np.float32)
         self.reward_range = reward.range
 
-    @staticmethod
-    def policy_size():
-        return len(list(p for p in Environment.params if p.trainable))
+    def policy_size(self):
+        return len(self.trainable_params)
 
-    @staticmethod
-    def policy_to_params(policy):
+    def policy_to_params(self, policy):
         num = len(policy)
         params = {}
 
-        assert len(Environment.params) == num
+        assert len(self.trainable_params) == num
 
         channels = []
 
         for i in range(num):
-            param = Environment.params[i]
+            param = self.trainable_params[i]
 
             if '_channel' not in param.name:
                 params[param.name] = param.to_param_value(policy[i])
             else:
                 has_chan = param.to_param_value(policy[i])
-                # print("%s policy:%s bool:%s" % (param.name, policy[i], has_chan))
                 chan = param.meta
                 if has_chan:
                     channels.append(chan)
@@ -91,7 +112,7 @@ class Environment(gym.Env):
         return self._epoch.wait_for_epoch_data()
 
     def _apply_policy(self, policy):
-        new_params = Environment.policy_to_params(policy)
+        new_params = self.policy_to_params(policy)
         self.last['policy'] = policy
         self.last['params'] = new_params
         self._agent.on_ai_policy(new_params)
@@ -114,7 +135,6 @@ class Environment(gym.Env):
         return self.last['state_v'], self.last['reward'], not self._agent.is_training(), {}
 
     def reset(self):
-        # logging.info("[ai] resetting environment ...")
         self._epoch_num = 0
         state = self._next_epoch()
         self.last['state'] = state
