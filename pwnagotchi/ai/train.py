@@ -179,6 +179,7 @@ class AsyncTrainer(object):
                         logging.exception("[ai] error while training (%s)", e)
                     finally:
                         self.set_training(False)
+                        self._model.reset()
                         obs = self._model.env.reset()
                 # init the first time
                 elif obs is None:

@@ -1,3 +1,5 @@
+# Legacy 32-bit (armv6/armv7) dependencies used by the old Raspberry Pi Zero W,
+# Pi 3 and Pi 4 images. These require Python 3.7 and are kept only as a reference.
 pycryptodome==3.9.4
 requests==2.21.0
 PyYAML==5.3.1
