@@ -1,3 +1,6 @@
+from gymnasium import spaces
+
+
 class Parameter(object):
     def __init__(self, name, value=0.0, min_value=0, max_value=2, meta=None, trainable=True):
         self.name = name
@@ -7,7 +10,7 @@ class Parameter(object):
         self.min_value = min_value
         self.max_value = max_value + 1
 
-        # discrete action values are within [min_value, max_value]
+        # gymnasium.spaces.Discrete is within [0, 1, 2, ..., n-1]
         if self.min_value < 0:
             self.scale_factor = abs(self.min_value)
         elif self.min_value > 0:
@@ -17,6 +20,9 @@ class Parameter(object):
 
     def space_size(self):
         return self.max_value + self.scale_factor
+
+    def space(self):
+        return spaces.Discrete(self.max_value + self.scale_factor)
 
     def to_param_value(self, policy_v):
         self.value = policy_v - self.scale_factor

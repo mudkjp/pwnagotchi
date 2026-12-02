@@ -1,36 +1,17 @@
 import copy
 import logging
 
+import gymnasium as gym
 import numpy as np
+from gymnasium import spaces
 
 import pwnagotchi.ai.featurizer as featurizer
 import pwnagotchi.ai.reward as reward
 from pwnagotchi.ai.parameter import Parameter
 
 
-class Box(object):
-    def __init__(self, low=0, high=1, shape=None, dtype=np.float32):
-        self.low = low
-        self.high = high
-        self.shape = shape
-        self.dtype = dtype
-
-    def sample(self):
-        return np.random.uniform(self.low, self.high, self.shape).astype(self.dtype)
-
-
-class MultiDiscrete(object):
-    def __init__(self, nvec):
-        self.nvec = np.asarray(nvec, dtype=np.int64)
-        self.shape = self.nvec.shape
-        self.dtype = np.int64
-
-    def sample(self):
-        return np.asarray([np.random.randint(0, n) for n in self.nvec], dtype=self.dtype)
-
-
-class Environment(object):
-    metadata = {'render.modes': ['human']}
+class Environment(gym.Env):
+    metadata = {'render_modes': ['human']}
     base_params = [
         Parameter('min_rssi', min_value=-200, max_value=-50),
         Parameter('ap_ttl', min_value=30, max_value=600),
@@ -49,15 +30,18 @@ class Environment(object):
     ]
 
     def __init__(self, agent, epoch):
+        super().__init__()
         self._agent = agent
         self._epoch = epoch
         self._epoch_num = 0
         self._last_render = None
+        self.render_mode = 'human'
 
         # see https://github.com/evilsocket/pwnagotchi/issues/583
         self._supported_channels = agent.supported_channels()
         self._extended_spectrum = any(ch > 140 for ch in self._supported_channels)
-        self._histogram_size, self._observation_shape = featurizer.describe(self._extended_spectrum)
+        self._histogram_size, observation_shape = featurizer.describe(self._extended_spectrum)
+        self.observation_size = int(np.prod(observation_shape))
 
         self.params = copy.deepcopy(self.base_params)
         self.params += [
@@ -66,7 +50,6 @@ class Environment(object):
         ]
         self.trainable_params = [p for p in self.params if p.trainable]
         self.action_sizes = [p.space_size() for p in self.trainable_params]
-        self.observation_size = int(np.prod(self._observation_shape))
 
         self.last = {
             'reward': 0.0,
@@ -77,8 +60,9 @@ class Environment(object):
             'state_v': None
         }
 
-        self.action_space = MultiDiscrete(self.action_sizes)
-        self.observation_space = Box(low=0, high=1, shape=self._observation_shape, dtype=np.float32)
+        self.action_space = spaces.MultiDiscrete(self.action_sizes)
+        self.observation_space = spaces.Box(
+            low=0.0, high=1.0, shape=(self.observation_size,), dtype=np.float32)
         self.reward_range = reward.range
 
     def policy_size(self):
@@ -117,6 +101,14 @@ class Environment(object):
         self.last['params'] = new_params
         self._agent.on_ai_policy(new_params)
 
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        self._epoch_num = 0
+        state = self._next_epoch()
+        self.last['state'] = state
+        self.last['state_v'] = featurizer.featurize(state, 1)
+        return self.last['state_v'], {}
+
     def step(self, policy):
         # create the parameters from the policy and update
         # update them in the algorithm
@@ -132,14 +124,7 @@ class Environment(object):
 
         self._agent.on_ai_step()
 
-        return self.last['state_v'], self.last['reward'], not self._agent.is_training(), {}
-
-    def reset(self):
-        self._epoch_num = 0
-        state = self._next_epoch()
-        self.last['state'] = state
-        self.last['state_v'] = featurizer.featurize(state, 1)
-        return self.last['state_v']
+        return self.last['state_v'], self.last['reward'], not self._agent.is_training(), False, {}
 
     def _render_histogram(self, hist):
         for ch in range(self._histogram_size):

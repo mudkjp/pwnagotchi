@@ -162,6 +162,15 @@ class AsyncTrainer(object):
         self._model = ai.load(self._config, self, self._epoch)
 
         if self._model:
+            from stable_baselines3.common.callbacks import BaseCallback
+
+            trainer = self
+
+            class AITrainingCallback(BaseCallback):
+                def _on_step(self):
+                    trainer.on_ai_training_step(self.locals, self.globals)
+                    return True
+
             self.on_ai_ready()
 
             epochs_per_episode = self._config['ai']['epochs_per_episode']
@@ -174,12 +183,12 @@ class AsyncTrainer(object):
                     logging.info("[ai] learning for %d epochs ..." % epochs_per_episode)
                     try:
                         self.set_training(True, epochs_per_episode)
-                        self._model.learn(total_timesteps=epochs_per_episode, callback=self.on_ai_training_step)
+                        self._model.learn(total_timesteps=epochs_per_episode,
+                                          callback=AITrainingCallback())
                     except Exception as e:
                         logging.exception("[ai] error while training (%s)", e)
                     finally:
                         self.set_training(False)
-                        self._model.reset()
                         obs = self._model.env.reset()
                 # init the first time
                 elif obs is None:

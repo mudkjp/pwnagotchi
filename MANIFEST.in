@@ -1,0 +1,4 @@
+include LICENSE.md README.md
+recursive-include pwnagotchi *
+global-exclude *.py[cod]
+global-exclude __pycache__

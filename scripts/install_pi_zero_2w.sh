@@ -168,10 +168,6 @@ if ! python3 "${REPO_DIR}/scripts/patch_nexmon_firmware.py" \
 fi
 depmod -a
 
-log "building the libpcap rfmon shim"
-cc -shared -fPIC -O2 -o /usr/local/lib/libpcap-rfmon-shim.so \
-  "${REPO_DIR}/scripts/pcap_rfmon_shim.c"
-
 log "installing pwnagotchi services and scripts"
 install -m 0755 "${REPO_DIR}/builder/data/usr/bin/pwnlib" /usr/bin/pwnlib
 install -m 0755 "${REPO_DIR}/builder/data/usr/bin/monstart" /usr/bin/monstart
